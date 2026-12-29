@@ -1,3 +1,26 @@
 <?php require __DIR__ . '/../layouts/header.php'; ?>
-<main class="menu-page"><section class="menu-intro"><div class="container"><p class="eyebrow">RB-BAR</p><h1>El menú de la noche</h1><p>Elige algo para brindar, compartir o quedarte un rato más.</p></div></section><div class="container menu-layout"><section><div class="category-filter" aria-label="Filtrar productos"><?php foreach ($categories as $category): ?><button class="filter-button<?= $category === 'Todos' ? ' is-active' : '' ?>" data-filter="<?= htmlspecialchars($category) ?>"><?= htmlspecialchars($category) ?></button><?php endforeach; ?></div><div class="product-grid" id="product-grid"><?php foreach ($products as $product): ?><article class="product-card" data-category="<?= htmlspecialchars($product['category']) ?>"><div class="product-card__visual"><span><?= htmlspecialchars(substr($product['category'], 0, 2)) ?></span><?php if (!$product['available']): ?><b>Agotado</b><?php endif; ?></div><div class="product-card__body"><p class="product-card__category"><?= htmlspecialchars($product['category']) ?></p><h2><?= htmlspecialchars($product['name']) ?></h2><p><?= htmlspecialchars($product['description']) ?></p><div class="product-card__bottom"><strong>$<?= number_format($product['price'], 0, ',', '.') ?></strong><button class="add-button" data-add-product data-id="<?= $product['id'] ?>" data-name="<?= htmlspecialchars($product['name']) ?>" data-price="<?= $product['price'] ?>" data-stock="<?= $product['stock'] ?>" <?= !$product['available'] ? 'disabled' : '' ?>><?= $product['available'] ? 'Agregar al carrito' : 'Agotado' ?></button></div></div></article><?php endforeach; ?></div></section><aside class="cart-panel" id="cart-panel"><div class="cart-panel__head"><h2>Tu carrito</h2><span data-cart-count>0</span></div><div data-cart-items class="cart-items"><p class="cart-empty">Aún no has elegido nada.</p></div><label class="cart-note">Observaciones<textarea data-cart-note placeholder="Ej.: Sin hielo"></textarea></label><div class="cart-total"><span>Total</span><strong data-cart-total>$0</strong></div><p class="cart-notice" data-cart-notice aria-live="polite"></p><div class="cart-actions"><button class="text-button" data-empty-cart>Vaciar carrito</button><a class="button button--primary" href="/pedido">Continuar pedido</a></div></aside></div></main>
+<main class="menu-page">
+    <section class="menu-intro"><div class="container"><p class="eyebrow">Nuestra carta</p><h1>Menú RB-BAR</h1><p>Explora las categorías y productos disponibles.</p></div></section>
+    <section class="section" data-product-menu><div class="container">
+        <div class="category-filter" aria-label="Filtrar por categoría">
+            <?php foreach ($categories as $category): ?><button type="button" class="filter-button <?php echo (int) $category['id'] === $selectedCategoryId ? 'is-active' : ''; ?>" data-filter="<?php echo (int) $category['id']; ?>"><?php echo htmlspecialchars($category['name'], ENT_QUOTES, 'UTF-8'); ?></button><?php endforeach; ?>
+        </div>
+        <?php if (empty($products)): ?>
+            <div class="menu-empty"><h2>Próximamente habrá productos disponibles</h2><p>Estamos preparando la carta de RB-BAR. Vuelve pronto para descubrirla.</p></div>
+        <?php else: ?>
+            <div class="product-grid">
+                <?php foreach ($products as $product): ?>
+                    <article class="product-card" data-category="<?php echo (int) $product['category_id']; ?>">
+                        <?php if ($product['image'] !== ''): ?><div class="product-card__visual"><img src="<?php echo htmlspecialchars($product['image'], ENT_QUOTES, 'UTF-8'); ?>" alt="<?php echo htmlspecialchars($product['name'], ENT_QUOTES, 'UTF-8'); ?>"></div><?php else: ?><div class="product-card__visual"><?php echo htmlspecialchars($product['name'], ENT_QUOTES, 'UTF-8'); ?></div><?php endif; ?>
+                        <div class="product-card__body"><p class="product-card__category"><?php echo htmlspecialchars($product['category'], ENT_QUOTES, 'UTF-8'); ?></p><h2><?php echo htmlspecialchars($product['name'], ENT_QUOTES, 'UTF-8'); ?></h2>
+                            <?php if ($product['description'] !== ''): ?><p><?php echo htmlspecialchars($product['description'], ENT_QUOTES, 'UTF-8'); ?></p><?php endif; ?>
+                            <div class="product-card__bottom"><strong><?php echo '$' . number_format($product['price'], 0, ',', '.'); ?></strong><button class="add-button" type="button" data-add-product data-id="<?php echo $product['id']; ?>" data-name="<?php echo htmlspecialchars($product['name'], ENT_QUOTES, 'UTF-8'); ?>" data-price="<?php echo $product['price']; ?>" data-stock="<?php echo $product['stock']; ?>">Agregar</button></div>
+                        </div>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+        <p class="menu-empty menu-filter-empty" hidden>No hay productos disponibles en esta categoría.</p>
+    </div></section>
+</main>
 <?php require __DIR__ . '/../layouts/footer.php'; ?>

@@ -3,105 +3,38 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../core/Controller.php';
+require_once __DIR__ . '/../models/Producto.php';
+require_once __DIR__ . '/../models/Categoria.php';
 
 class MenuController extends Controller
 {
-    private string $archivoProductos;
-    private string $archivoCategorias;
-
-    public function __construct()
-    {
-        $this->archivoProductos = __DIR__ . '/../../storage/productos.json';
-        $this->archivoCategorias = __DIR__ . '/../../storage/categorias.json';
-    }
-
     public function index(): void
     {
         $pageTitle = 'Menú | RB-BAR';
         $pageScript = 'menu.js';
-
-        $categoriasJson = $this->leerJson($this->archivoCategorias);
-        $productosJson = $this->leerJson($this->archivoProductos);
-
-        /*
-         * Categorías
-         */
-        $categories = ['Todos'];
-
-        foreach ($categoriasJson as $categoria) {
-
-            if (
-                isset($categoria['nombre']) &&
-                ($categoria['activo'] ?? true)
-            ) {
-                $categories[] = $categoria['nombre'];
-            }
-        }
-
-        /*
-         * Productos
-         */
+        $categorias = (new Categoria())->activas();
+        $productosDb = (new Producto())->disponiblesParaMenu();
+        $categories = [['id' => 0, 'name' => 'Todos']];
         $products = [];
 
-        foreach ($productosJson as $producto) {
+        foreach ($categorias as $categoria) {
+            $categories[] = ['id' => (int) $categoria['id'], 'name' => $categoria['nombre']];
+        }
 
-            // Los productos inactivos no aparecen en el menú.
-            if (!($producto['activo'] ?? false)) {
-                continue;
-            }
-
-            $categoriaNombre = 'Sin categoría';
-
-            foreach ($categoriasJson as $categoria) {
-
-                if (
-                    (int) ($categoria['id'] ?? 0)
-                    ===
-                    (int) ($producto['categoria_id'] ?? 0)
-                ) {
-                    $categoriaNombre = $categoria['nombre'] ?? 'Sin categoría';
-                    break;
-                }
-            }
-
-            $cantidad = (int) ($producto['cantidad'] ?? 0);
-
+        foreach ($productosDb as $producto) {
             $products[] = [
-                'id' => (int) ($producto['id'] ?? 0),
-                'category' => $categoriaNombre,
-                'name' => $producto['nombre'] ?? '',
+                'id' => (int) $producto['id'],
+                'category_id' => (int) $producto['categoria_id'],
+                'category' => $producto['categoria_nombre'],
+                'name' => $producto['nombre'],
                 'description' => $producto['descripcion'] ?? '',
-                'price' => (float) ($producto['precio'] ?? 0),
-                'image' => '',
-                'available' => $cantidad > 0,
-                'stock' => $cantidad,
+                'price' => (float) $producto['precio'],
+                'image' => $producto['imagen'] ?? '',
+                'stock' => (int) $producto['stock'],
             ];
         }
 
+        $selectedCategoryId = max(0, (int) ($_GET['categoria_id'] ?? 0));
         require __DIR__ . '/../views/menu/menu.php';
-    }
-
-    /**
-     * Leer un archivo JSON.
-     */
-    private function leerJson(string $archivo): array
-    {
-        if (!file_exists($archivo)) {
-            return [];
-        }
-
-        $contenido = file_get_contents($archivo);
-
-        if ($contenido === false || trim($contenido) === '') {
-            return [];
-        }
-
-        $datos = json_decode($contenido, true);
-
-        if (!is_array($datos)) {
-            return [];
-        }
-
-        return $datos;
     }
 }

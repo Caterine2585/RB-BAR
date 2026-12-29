@@ -29,6 +29,21 @@ if ($route === null) {
     exit('Página no encontrada.');
 }
 
+if (str_starts_with($path, '/admin/')) {
+    require_once __DIR__ . '/../app/core/AdminAuth.php';
+    AdminAuth::start();
+
+    if ($path !== '/admin/login' && !AdminAuth::isAuthenticated()) {
+        header('Location: /admin/login', true, 303);
+        exit;
+    }
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && !AdminAuth::verifyCsrf()) {
+        http_response_code(403);
+        exit('La solicitud no es válida o el formulario expiró. Recarga la página e inténtalo de nuevo.');
+    }
+}
+
 require_once __DIR__ . '/../app/controllers/' . $route[0] . '.php';
 
 $controllerClass = $route[0];

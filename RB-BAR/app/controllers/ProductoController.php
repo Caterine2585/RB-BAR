@@ -3,458 +3,169 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../core/Controller.php';
+require_once __DIR__ . '/../models/Categoria.php';
+require_once __DIR__ . '/../models/Producto.php';
 
 class ProductoController extends Controller
 {
-    private string $archivoProductos;
-    private string $archivoCategorias;
+    private Producto $productos;
+    private Categoria $categorias;
 
     public function __construct()
     {
-        $this->archivoProductos = __DIR__ . '/../../storage/productos.json';
-        $this->archivoCategorias = __DIR__ . '/../../storage/categorias.json';
+        $this->productos = new Producto();
+        $this->categorias = new Categoria();
     }
-
-    // =========================================================
-    // LISTAR PRODUCTOS
-    // =========================================================
 
     public function index(): void
     {
-        $productos = $this->leerProductos();
-        $categorias = $this->leerCategorias();
-
+        $mensaje = match ($_GET['mensaje'] ?? '') {
+            'producto_referenciado' => 'No se puede eliminar: el producto está asociado a pedidos o promociones.',
+            'error' => 'No se pudo completar la operación. Inténtalo de nuevo.',
+            default => null,
+        };
         $this->view('productos/index', [
-            'productos' => $productos,
-            'categorias' => $categorias,
+            'productos' => $this->productos->todos(),
+            'categorias' => $this->categorias->todas(),
+            'mensaje' => $mensaje,
         ]);
     }
-
-    // =========================================================
-    // CREAR PRODUCTO
-    // =========================================================
 
     public function crear(): void
     {
-        $categorias = $this->leerCategorias();
-
+        $error = null;
+        $producto = $this->valoresFormulario();
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-
-            $nombre = trim($_POST['nombre'] ?? '');
-            $descripcion = trim($_POST['descripcion'] ?? '');
-            $categoriaId = (int) ($_POST['categoria_id'] ?? 0);
-            $precio = (float) ($_POST['precio'] ?? 0);
-            $cantidad = (int) ($_POST['cantidad'] ?? 0);
-            $stockMinimo = (int) ($_POST['stock_minimo'] ?? 0);
-            $activo = ($_POST['activo'] ?? '1') === '1';
-
-            // -------------------------
-            // VALIDACIONES
-            // -------------------------
-
-            if ($nombre === '') {
-                exit('El nombre del producto es obligatorio.');
-            }
-
-            if ($categoriaId <= 0) {
-                exit('Debes seleccionar una categoría.');
-            }
-
-            if ($precio < 0) {
-                exit('El precio no puede ser negativo.');
-            }
-
-            if ($cantidad < 0) {
-                exit('La cantidad no puede ser negativa.');
-            }
-
-            if ($stockMinimo < 0) {
-                exit('El stock mínimo no puede ser negativo.');
-            }
-
-            // -------------------------
-            // VALIDAR CATEGORÍA
-            // -------------------------
-
-            $categoriaExiste = false;
-
-            foreach ($categorias as $categoria) {
-
-                if ((int) $categoria['id'] === $categoriaId) {
-
-                    $categoriaExiste = true;
-
-                    break;
+            $error = $this->validar($producto);
+            if ($error === null) {
+                try {
+                    $this->productos->crear(
+                        $producto['categoria_id'],
+                        $producto['nombre'],
+                        $producto['descripcion'] === '' ? null : $producto['descripcion'],
+                        $producto['precio'],
+                        $producto['estado']
+                    );
+                    $this->redirect('/admin/productos');
+                } catch (PDOException) {
+                    $error = 'No se pudo guardar el producto. Verifica la categoría seleccionada.';
                 }
             }
-
-            if (!$categoriaExiste) {
-                exit('La categoría seleccionada no existe.');
-            }
-
-            // -------------------------
-            // OBTENER PRODUCTOS
-            // -------------------------
-
-            $productos = $this->leerProductos();
-
-            // -------------------------
-            // GENERAR ID
-            // -------------------------
-
-            $nuevoId = 1;
-
-            if (!empty($productos)) {
-
-                $ids = array_column($productos, 'id');
-
-                $nuevoId = max($ids) + 1;
-            }
-
-            // -------------------------
-            // CREAR PRODUCTO
-            // -------------------------
-
-            $productos[] = [
-                'id' => $nuevoId,
-                'nombre' => $nombre,
-                'descripcion' => $descripcion,
-                'categoria_id' => $categoriaId,
-                'precio' => $precio,
-                'cantidad' => $cantidad,
-                'stock_minimo' => $stockMinimo,
-                'activo' => $activo,
-            ];
-
-            // -------------------------
-            // GUARDAR
-            // -------------------------
-
-            $this->guardarProductos($productos);
-
-            $this->redirect('/admin/productos');
         }
 
         $this->view('productos/crear', [
-            'categorias' => $categorias,
+            'categorias' => $this->categorias->activas(),
+            'producto' => $producto,
+            'error' => $error,
         ]);
     }
-
-    // =========================================================
-    // EDITAR PRODUCTO
-    // =========================================================
 
     public function editar(): void
     {
         $id = (int) ($_GET['id'] ?? 0);
-
-        if ($id <= 0) {
-            exit('Producto no válido.');
+        $producto = $id > 0 ? $this->productos->buscar($id) : null;
+        if ($producto === null) {
+            http_response_code(404);
+            exit('Producto no encontrado.');
         }
 
-        $productos = $this->leerProductos();
-        $categorias = $this->leerCategorias();
-
-        $productoEncontrado = null;
-
-        foreach ($productos as $producto) {
-
-            if ((int) $producto['id'] === $id) {
-
-                $productoEncontrado = $producto;
-
-                break;
-            }
-        }
-
-        if ($productoEncontrado === null) {
-            exit('El producto no existe.');
-        }
-
-        // =====================================================
-        // GUARDAR CAMBIOS
-        // =====================================================
-
+        $error = null;
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-
-            $nombre = trim($_POST['nombre'] ?? '');
-            $descripcion = trim($_POST['descripcion'] ?? '');
-            $categoriaId = (int) ($_POST['categoria_id'] ?? 0);
-            $precio = (float) ($_POST['precio'] ?? 0);
-            $cantidad = (int) ($_POST['cantidad'] ?? 0);
-            $stockMinimo = (int) ($_POST['stock_minimo'] ?? 0);
-
-            // -------------------------
-            // VALIDACIONES
-            // -------------------------
-
-            if ($nombre === '') {
-                exit('El nombre del producto es obligatorio.');
-            }
-
-            if ($categoriaId <= 0) {
-                exit('Debes seleccionar una categoría.');
-            }
-
-            if ($precio < 0) {
-                exit('El precio no puede ser negativo.');
-            }
-
-            if ($cantidad < 0) {
-                exit('La cantidad no puede ser negativa.');
-            }
-
-            if ($stockMinimo < 0) {
-                exit('El stock mínimo no puede ser negativo.');
-            }
-
-            // -------------------------
-            // VALIDAR CATEGORÍA
-            // -------------------------
-
-            $categoriaExiste = false;
-
-            foreach ($categorias as $categoria) {
-
-                if ((int) $categoria['id'] === $categoriaId) {
-
-                    $categoriaExiste = true;
-
-                    break;
+            $producto = array_merge($producto, $this->valoresFormulario());
+            $error = $this->validar($producto, false);
+            if ($error === null) {
+                try {
+                    $this->productos->actualizar(
+                        $id,
+                        $producto['categoria_id'],
+                        $producto['nombre'],
+                        $producto['descripcion'] === '' ? null : $producto['descripcion'],
+                        $producto['precio'],
+                        $producto['estado']
+                    );
+                    $this->redirect('/admin/productos');
+                } catch (PDOException) {
+                    $error = 'No se pudo actualizar el producto. Verifica la categoría seleccionada.';
                 }
             }
-
-            if (!$categoriaExiste) {
-                exit('La categoría seleccionada no existe.');
-            }
-
-            // -------------------------
-            // ACTUALIZAR PRODUCTO
-            // -------------------------
-
-            foreach ($productos as &$producto) {
-
-                if ((int) $producto['id'] === $id) {
-
-                    $producto['nombre'] = $nombre;
-                    $producto['descripcion'] = $descripcion;
-                    $producto['categoria_id'] = $categoriaId;
-                    $producto['precio'] = $precio;
-                    $producto['cantidad'] = $cantidad;
-                    $producto['stock_minimo'] = $stockMinimo;
-
-                    break;
-                }
-            }
-
-            unset($producto);
-
-            // -------------------------
-            // GUARDAR CAMBIOS
-            // -------------------------
-
-            $this->guardarProductos($productos);
-
-            $this->redirect('/admin/productos');
         }
-
-        // =====================================================
-        // MOSTRAR FORMULARIO
-        // =====================================================
 
         $this->view('productos/editar', [
-            'producto' => $productoEncontrado,
-            'categorias' => $categorias,
+            'producto' => $producto,
+            'categorias' => $this->categorias->todas(),
+            'error' => $error,
         ]);
     }
 
-    // =========================================================
-    // CAMBIAR ESTADO
-    // =========================================================
-
     public function cambiarEstado(): void
     {
-        $id = (int) ($_GET['id'] ?? 0);
-
-        if ($id <= 0) {
-            exit('Producto no válido.');
+        $this->requirePost();
+        $id = (int) ($_POST['id'] ?? 0);
+        if ($id <= 0 || !$this->productos->cambiarEstado($id)) {
+            http_response_code(404);
+            exit('Producto no encontrado.');
         }
-
-        $productos = $this->leerProductos();
-
-        $productoEncontrado = false;
-
-        foreach ($productos as &$producto) {
-
-            if ((int) $producto['id'] === $id) {
-
-                $estadoActual = $producto['activo'] ?? false;
-
-                // Cambiar:
-                // Activo -> Inactivo
-                // Inactivo -> Activo
-
-                if (
-                    $estadoActual === true ||
-                    $estadoActual === 1 ||
-                    $estadoActual === '1'
-                ) {
-                    $producto['activo'] = false;
-                } else {
-                    $producto['activo'] = true;
-                }
-
-                $productoEncontrado = true;
-
-                break;
-            }
-        }
-
-        unset($producto);
-
-        if (!$productoEncontrado) {
-            exit('El producto no existe.');
-        }
-
-        $this->guardarProductos($productos);
-
-        // Volver a la lista de productos
-
         $this->redirect('/admin/productos');
     }
-
-    // =========================================================
-    // ELIMINAR PRODUCTO
-    // =========================================================
 
     public function eliminar(): void
     {
-        $id = (int) ($_GET['id'] ?? 0);
-
+        $this->requirePost();
+        $id = (int) ($_POST['id'] ?? 0);
         if ($id <= 0) {
-            exit('Producto no válido.');
+            http_response_code(400);
+            exit('ID de producto no válido.');
         }
 
-        $productos = $this->leerProductos();
-
-        $productoEncontrado = false;
-
-        foreach ($productos as $producto) {
-
-            if ((int) $producto['id'] === $id) {
-
-                $productoEncontrado = true;
-
-                // Solo se puede eliminar si está INACTIVO
-
-                $estado = $producto['activo'] ?? false;
-
-                if (
-                    $estado === true ||
-                    $estado === 1 ||
-                    $estado === '1'
-                ) {
-                    exit('No puedes eliminar un producto activo.');
-                }
-
-                break;
+        try {
+            if (!$this->productos->eliminar($id)) {
+                http_response_code(409);
+                exit('Solo se pueden eliminar productos inactivos.');
             }
+        } catch (PDOException $exception) {
+            if ($exception->getCode() === '23000') {
+                $this->redirect('/admin/productos?mensaje=producto_referenciado');
+            }
+            $this->redirect('/admin/productos?mensaje=error');
         }
-
-        if (!$productoEncontrado) {
-            exit('El producto no existe.');
-        }
-
-        // -------------------------
-        // ELIMINAR
-        // -------------------------
-
-        $productos = array_values(
-            array_filter(
-                $productos,
-                function ($producto) use ($id) {
-                    return (int) $producto['id'] !== $id;
-                }
-            )
-        );
-
-        $this->guardarProductos($productos);
-
         $this->redirect('/admin/productos');
     }
 
-    // =========================================================
-    // LEER PRODUCTOS
-    // =========================================================
-
-    private function leerProductos(): array
+    private function valoresFormulario(): array
     {
-        if (!file_exists($this->archivoProductos)) {
-            return [];
-        }
-
-        $contenido = file_get_contents($this->archivoProductos);
-
-        if ($contenido === false || trim($contenido) === '') {
-            return [];
-        }
-
-        $productos = json_decode($contenido, true);
-
-        if (!is_array($productos)) {
-            return [];
-        }
-
-        return $productos;
+        return [
+            'nombre' => trim((string) ($_POST['nombre'] ?? '')),
+            'descripcion' => trim((string) ($_POST['descripcion'] ?? '')),
+            'categoria_id' => filter_var($_POST['categoria_id'] ?? null, FILTER_VALIDATE_INT) ?: 0,
+            'precio' => is_numeric($_POST['precio'] ?? null) ? (float) $_POST['precio'] : -1,
+            'estado' => in_array($_POST['estado'] ?? '', ['DISPONIBLE', 'AGOTADO', 'INACTIVO'], true)
+                ? $_POST['estado']
+                : 'DISPONIBLE',
+        ];
     }
 
-    // =========================================================
-    // GUARDAR PRODUCTOS
-    // =========================================================
-
-    private function guardarProductos(array $productos): void
+    private function validar(array $producto, bool $exigirCategoriaActiva = true): ?string
     {
-        $contenido = json_encode(
-            $productos,
-            JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE
-        );
-
-        if ($contenido === false) {
-            exit('No se pudieron convertir los productos a JSON.');
+        if ($producto['nombre'] === '' || mb_strlen($producto['nombre']) > 150) {
+            return 'El nombre es obligatorio y debe tener máximo 150 caracteres.';
+        }
+        if (!is_finite($producto['precio']) || $producto['precio'] < 0 || $producto['precio'] > 99999999.99) {
+            return 'El precio debe ser un número válido entre 0 y 99.999.999,99.';
+        }
+        $categoria = $this->categorias->buscar((int) $producto['categoria_id']);
+        if ($categoria === null || ($exigirCategoriaActiva && $categoria['estado'] !== 'ACTIVA')) {
+            return 'Selecciona una categoría existente y activa.';
         }
 
-        $resultado = file_put_contents(
-            $this->archivoProductos,
-            $contenido
-        );
-
-        if ($resultado === false) {
-            exit('No se pudieron guardar los productos.');
-        }
+        return null;
     }
 
-    // =========================================================
-    // LEER CATEGORÍAS
-    // =========================================================
-
-    private function leerCategorias(): array
+    private function requirePost(): void
     {
-        if (!file_exists($this->archivoCategorias)) {
-            return [];
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            http_response_code(405);
+            header('Allow: POST');
+            exit('Método no permitido.');
         }
-
-        $contenido = file_get_contents($this->archivoCategorias);
-
-        if ($contenido === false || trim($contenido) === '') {
-            return [];
-        }
-
-        $categorias = json_decode($contenido, true);
-
-        if (!is_array($categorias)) {
-            return [];
-        }
-
-        return $categorias;
     }
 }

@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../core/Controller.php';
+require_once __DIR__ . '/../models/Categoria.php';
+require_once __DIR__ . '/../models/Evento.php';
+require_once __DIR__ . '/../models/Promocion.php';
 
 class HomeController extends Controller
 {
@@ -10,26 +13,37 @@ class HomeController extends Controller
     {
         $pageTitle = 'RB-BAR | Donde empieza la noche';
         $pageScript = 'home.js';
-        $experiences = [
-            ['icon' => '✦', 'title' => 'Bebidas', 'text' => 'Coctelería, cervezas y sabores para brindar.'],
-            ['icon' => '♫', 'title' => 'Música', 'text' => 'El ritmo que transforma cada noche.'],
-            ['icon' => '◆', 'title' => 'Eventos', 'text' => 'Planes para celebrar y compartir.'],
-            ['icon' => '○', 'title' => 'Comida', 'text' => 'Opciones perfectas para acompañar el momento.'],
+        $categories = (new Categoria())->activas();
+        $events = (new Evento())->proximosActivos(2);
+        $promotions = (new Promocion())->vigentes(2);
+
+        $plans = [
+            ['label' => 'Quiero tomar algo', 'terms' => ['bebida', 'coctel', 'cerveza', 'licor', 'vino'], 'fallback' => 'No encontramos una categoría de bebidas disponible. Puedes revisar todo el menú.', 'href' => '/menu'],
+            ['label' => 'Quiero compartir', 'terms' => ['compartir', 'entrada', 'picada', 'para compartir'], 'fallback' => 'Revisa las opciones de comida disponibles en el menú.', 'href' => '/menu'],
+            ['label' => 'Tengo hambre', 'terms' => ['comida', 'plato', 'hamburguesa', 'pizza'], 'fallback' => 'Revisa las opciones de comida disponibles en el menú.', 'href' => '/menu'],
+            ['label' => 'Quiero salir de fiesta', 'terms' => [], 'fallback' => 'Mira los próximos eventos del bar.', 'href' => '/eventos'],
         ];
 
-        $categories = [
-            ['name' => 'Cócteles', 'description' => 'Clásicos, autor y mezclas de la casa.', 'mark' => 'CO'],
-            ['name' => 'Cervezas', 'description' => 'Una selección fría para cada plan.', 'mark' => 'CE'],
-            ['name' => 'Licores', 'description' => 'Destilados para tomar sin prisa.', 'mark' => 'LI'],
-            ['name' => 'Vinos', 'description' => 'Copas y botellas para brindar.', 'mark' => 'VI'],
-            ['name' => 'Sin alcohol', 'description' => 'Sabor, frescura y buena compañía.', 'mark' => 'SA'],
-            ['name' => 'Comida', 'description' => 'Para compartir y seguir la noche.', 'mark' => 'CM'],
-        ];
-
-        $spotlights = [
-            ['type' => 'Eventos', 'title' => 'Noches que se quedan contigo', 'meta' => 'Próximamente', 'text' => 'Conoce las fechas y planes que estamos preparando.', 'link' => '/eventos'],
-            ['type' => 'Promociones', 'title' => 'Motivos para brindar', 'meta' => 'Próximamente', 'text' => 'Descubre novedades y favoritos de la casa.', 'link' => '/promociones'],
-        ];
+        foreach ($plans as &$plan) {
+            $plan['category_id'] = null;
+            if ($plan['terms'] === []) {
+                continue;
+            }
+            foreach ($categories as $category) {
+                $name = strtolower(strtr($category['nombre'], [
+                    'Á' => 'a', 'É' => 'e', 'Í' => 'i', 'Ó' => 'o', 'Ú' => 'u',
+                    'á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ñ' => 'n',
+                ]));
+                foreach ($plan['terms'] as $term) {
+                    if (str_contains($name, $term)) {
+                        $plan['category_id'] = (int) $category['id'];
+                        $plan['href'] = '/menu?categoria_id=' . (int) $category['id'];
+                        break 2;
+                    }
+                }
+            }
+        }
+        unset($plan);
 
         require __DIR__ . '/../views/home/home.php';
     }
